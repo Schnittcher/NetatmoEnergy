@@ -18,6 +18,8 @@ Home ID | Die ID des Zuhauses, wird von der Discovery gefüllt.
 
 Angezeigt werden nur Heizungsgeräte und die Räume, in denen sie stehen. Kameras, Rauchmelder und Wetterstationen aus demselben Konto fehlen, weil sie keine Werte für dieses Modul liefern.
 
+Bereits angelegte Instanzen erscheinen nur, wenn sie am selben Splitter wie der Konfigurator hängen. Sie bleiben auch dann in der Liste, wenn Netatmo den Raum oder das Gerät nicht mehr meldet. Geräte ohne passenden Raum stehen unter "Unsortiert".
+
 Fehlt die Home ID oder ist die Cloud nicht erreichbar, steht der Grund über der Liste.
 
 ## 2. Variablen

@@ -36,6 +36,8 @@
 - Gleichzeitige Abfragen erneuern die Anmeldung nicht mehr doppelt.
 - Die Discovery zeigt die Anzahl der Geräte an.
 - Der Konfigurator ordnet die Home-Instanz bei mehreren Häusern richtig zu.
+- Der Konfigurator zeigt nur noch angelegte Instanzen, die am eigenen Splitter hängen.
+- Angelegte Räume und Geräte bleiben im Konfigurator sichtbar, auch wenn Netatmo sie nicht mehr meldet.
 - Die Liste der Zeitpläne enthält nur noch Heizpläne.
 
 ## 09.01.2023 - Version 1.0.1

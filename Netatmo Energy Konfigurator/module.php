@@ -83,11 +83,15 @@ class NetatmoEnergyKonfigurator extends IPSModuleStrict
 
     private function getValues(array $Home): array
     {
+        $homes = $this->getInstances(self::HOME_MODULE);
+        $rooms = $this->getInstances(self::ROOM_MODULE, 'RoomID');
+        $devices = $this->getInstances(self::DEVICE_MODULE, 'ModuleID');
+
         $values = [
             $this->getRow($this->Translate('Rooms')) + ['id' => self::ROW_ROOMS],
             $this->getRow($this->Translate('Home')) + [
                 'id'         => self::ROW_HOME,
-                'instanceID' => $this->searchHome(),
+                'instanceID' => $this->takeInstance($homes),
                 'create'     => $this->getCreate(self::HOME_MODULE, [])
             ]
         ];
@@ -105,26 +109,34 @@ class NetatmoEnergyKonfigurator extends IPSModuleStrict
             $values[] = $this->getRow(strval($room['name'] ?? $roomID)) + [
                 'parent'     => self::ROW_ROOMS,
                 'id'         => $rows[$roomID],
-                'instanceID' => $this->searchInstance(self::ROOM_MODULE, 'RoomID', $roomID),
+                'instanceID' => $this->takeInstance($rooms, $roomID),
                 'create'     => $this->getCreate(self::ROOM_MODULE, ['RoomID' => $roomID])
             ];
-        }
-
-        //Der Eintrag für Geräte ohne Raum erscheint nur, wenn es solche Geräte gibt
-        foreach ($heatedRooms as $roomID) {
-            if (!isset($rows[$roomID])) {
-                $values[] = $this->getRow($this->Translate('Unsorted')) + ['id' => self::ROW_UNSORTED];
-                break;
-            }
         }
 
         foreach ($modules as $module) {
             $moduleID = strval($module['id']);
             $values[] = $this->getRow(strval($module['name'] ?? $moduleID), $moduleID, strval($module['type'] ?? '')) + [
                 'parent'     => $rows[strval($module['room_id'] ?? '')] ?? self::ROW_UNSORTED,
-                'instanceID' => $this->searchInstance(self::DEVICE_MODULE, 'ModuleID', $moduleID),
+                'instanceID' => $this->takeInstance($devices, $moduleID),
                 'create'     => $this->getCreate(self::DEVICE_MODULE, ['ModuleID' => $moduleID])
             ];
+        }
+
+        //Übrige Instanzen am eigenen Splitter bleiben sichtbar, auch wenn Netatmo sie nicht mehr meldet
+        foreach (array_keys($homes) as $instanceID) {
+            $values[] = $this->getRow(IPS_GetName($instanceID)) + ['instanceID' => $instanceID];
+        }
+        foreach (array_keys($rooms) as $instanceID) {
+            $values[] = $this->getRow(IPS_GetName($instanceID)) + ['parent' => self::ROW_ROOMS, 'instanceID' => $instanceID];
+        }
+        foreach ($devices as $instanceID => $moduleID) {
+            $values[] = $this->getRow(IPS_GetName($instanceID), $moduleID) + ['parent' => self::ROW_UNSORTED, 'instanceID' => $instanceID];
+        }
+
+        //Der Eintrag für Geräte ohne Raum erscheint nur, wenn es solche Geräte gibt
+        if (in_array(self::ROW_UNSORTED, array_column($values, 'parent'), true)) {
+            array_unshift($values, $this->getRow($this->Translate('Unsorted')) + ['id' => self::ROW_UNSORTED]);
         }
         return $values;
     }
@@ -170,25 +182,31 @@ class NetatmoEnergyKonfigurator extends IPSModuleStrict
         ];
     }
 
-    private function searchInstance(string $ModuleID, string $Property, string $Value): int
+    /**
+     * Instanzen am Splitter dieses Konfigurators, als Instanz-ID => Wert der Eigenschaft.
+     */
+    private function getInstances(string $ModuleID, string $Property = ''): array
     {
+        $splitterID = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        $instances = [];
         foreach (IPS_GetInstanceListByModuleID($ModuleID) as $instanceID) {
-            if (IPS_GetProperty($instanceID, $Property) === $Value) {
-                return $instanceID;
+            if (IPS_GetInstance($instanceID)['ConnectionID'] === $splitterID) {
+                $instances[$instanceID] = $Property === '' ? '' : strval(IPS_GetProperty($instanceID, $Property));
             }
         }
-        return 0;
+        return $instances;
     }
 
-    private function searchHome(): int
+    /**
+     * Sucht die passende Instanz und nimmt sie aus der Liste, übrig bleiben die ohne Eintrag bei Netatmo.
+     */
+    private function takeInstance(array &$Instances, string $Value = ''): int
     {
-        //Die Home-Instanz hat keine eigene Home ID, sie gehört zum Haus ihres Splitters
-        foreach (IPS_GetInstanceListByModuleID(self::HOME_MODULE) as $instanceID) {
-            $splitterID = IPS_GetInstance($instanceID)['ConnectionID'];
-            if ($splitterID > 0 && IPS_GetProperty($splitterID, 'HomeID') === $this->ReadPropertyString('HomeID')) {
-                return $instanceID;
-            }
+        $instanceID = array_search($Value, $Instances, true);
+        if ($instanceID === false) {
+            return 0;
         }
-        return 0;
+        unset($Instances[$instanceID]);
+        return $instanceID;
     }
 }
