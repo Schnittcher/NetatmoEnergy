@@ -2,7 +2,7 @@
     "id": "{82F47A48-64F6-A10F-0024-9D21967814EB}",
     "author": "Kai Schnittcher",
     "name": "Netatmo Energy",
-    "url": "https://deinsmarthome.info",
+    "url": "https://deinsmarthome.info/module/netatmo-energy/",
     "compatibility": {
         "version": "9.0"
     },
