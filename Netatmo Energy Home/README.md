@@ -1,60 +1,52 @@
 # Netatmo Energy Home
-Über dieses Modul lassen sich Zeitpläne und Modi für das anze Haus einstellen.
+Stellt den Zeitplan und den Modus für das ganze Zuhause ein. Die Instanz wird über den Konfigurator angelegt.
 
-### Inhaltsverzeichnis
+## Inhaltsverzeichnis
+- [Netatmo Energy Home](#netatmo-energy-home)
+  - [Inhaltsverzeichnis](#inhaltsverzeichnis)
+  - [1. Konfiguration](#1-konfiguration)
+  - [2. Variablen](#2-variablen)
+  - [3. Funktionen](#3-funktionen)
+  - [4. Spenden](#4-spenden)
+  - [5. Lizenz](#5-lizenz)
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
-
-### 1. Funktionsumfang
-
-* Über dieses Modul lassen sich Zeitpläne und Modi für das anze Haus einstellen.
-
-### 2. Vorraussetzungen
-
-- IP-Symcon ab Version 5.2
-
-### 4. Einrichten der Instanzen in IP-Symcon
-
-Über den Konfigurator kann diese Instanz angelegt werden.
-
-__Konfigurationsseite__:
+## 1. Konfiguration
 
 Keine Einstellungsmöglichkeiten vorhanden.
 
-### 5. Statusvariablen und Profile
+## 2. Variablen
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
+Variable | Ident | Typ | Beschreibung
+------------ | ------------ | ------------ | ----------------
+Modus | `Mode` | Ganzzahl | Modus des Zuhauses, steuerbar: 1 = Zeitplan, 2 = außer Haus, 3 = Frostschutz
+Ende außer Haus und Frostschutz | `ModeEnd` | Ganzzahl (Unix-Zeitstempel) | So lange gelten außer Haus oder Frostschutz, steuerbar. Danach schaltet Netatmo zurück in den Zeitplan. Ohne Angabe (0, angezeigt als "-") bleibt der Modus, bis er geändert wird.
+Zeitpläne | `Schedules` | Ganzzahl | Aktiver Heizplan, steuerbar. Der Wert ist die Position des Zeitplans in Netatmo. Beim Wechsel wird das Zuhause in den Modus Zeitplan geschaltet.
 
-#### Statusvariablen
+## 3. Funktionen
 
-Name   | Typ     | Beschreibung
------- | ------- | ------------
-Modus|Integer| Über diese Variable kann der Modus für das ganze Haus eingestellt werden.
-Zeitpläne|Integer| Über diese Variable kann ein Zeitplan für das ganze Haus aktiviert werden.
+`void NA_updateSchedules(integer $InstanzID);`
+Fragt die Zeitpläne und den Modus des Zuhauses sofort ab.
 
-#### Profile
+`RequestAction($VariablenID, $Wert);`
+Schaltet den Modus oder den Zeitplan, zum Beispiel `RequestAction(12345, 2);`.
 
-Name   | Typ
------- | -------
-NA.HomeMode| Integer
-NA.Schedules| Integer
+Das Ende lässt sich vor oder nach dem Wechsel des Modus einstellen:
+- Im Zeitplan wird es vorgemerkt und beim nächsten Wechsel auf außer Haus oder Frostschutz mitgeschickt.
+- Ist einer der beiden Modi schon aktiv, gilt das neue Ende sofort.
+- Beim Wechsel zurück in den Zeitplan wird es gelöscht.
 
-### 6. WebFront
+Beispiel für 14 Tage Urlaub, 12345 ist die Variable für das Ende, 23456 der Modus:
+```php
+RequestAction(12345, strtotime('+14 days'));
+RequestAction(23456, 2);
+```
 
-Über das Webfront können Zeitpläne und verschiedene Modi aktivert werden.
+## 4. Spenden
 
-### 7. PHP-Befehlsreferenz
+Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
 
-`RequestAction($VariablenID, $Value);`
-Aktiviert einen Zeitplan oder Modi, Value ist in diesem Fall der Wert im Profil.
+[![PayPal](https://img.shields.io/badge/PayPal-Spenden-00457C?logo=paypal&logoColor=white&style=for-the-badge)](https://www.paypal.com/donate?hosted_button_id=EK4JRP87XLSHW) [![Amazon Wunschzettel](https://img.shields.io/badge/Amazon-Wunschzettel-FF9900?logo=amazon&logoColor=white&style=for-the-badge)](https://www.amazon.de/hz/wishlist/ls/3JVWED9SZMDPK?ref_=wl_share)
 
-Beispiel:
+## 5. Lizenz
 
-`RequestAction(12345, 1);`
-
-`RequestAction(12345, 2);`
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)

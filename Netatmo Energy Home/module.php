@@ -1,127 +1,212 @@
 <?php
 
 declare(strict_types=1);
-include_once __DIR__ . '/../libs/data.php';
 
-    class NetatmoEnergyHome extends IPSModule
+require_once __DIR__ . '/../libs/data.php';
+
+class NetatmoEnergyHome extends IPSModuleStrict
+{
+    use NetatmoDataHelper;
+
+    private const PARENT_DATA_ID = '{2FD9D574-BB1D-EE43-6B7F-304C8940DBD9}';
+    private const SPLITTER_MODULE = '{19718E4A-B0D5-21ED-2106-B48BB368C14E}';
+
+    private const MODES = ['schedule' => 1, 'away' => 2, 'hg' => 3];
+    //Nur diese Modi können ein Ende haben, danach folgt das Zuhause wieder dem Zeitplan
+    private const TIMED_MODES = ['away', 'hg'];
+
+    public function Create(): void
     {
-        use SplitterDataHelper;
-        public function Create()
-        {
-            //Never delete this line!
-            parent::Create();
+        //Never delete this line!
+        parent::Create();
 
-            $this->ConnectParent('{19718E4A-B0D5-21ED-2106-B48BB368C14E}');
+        $this->RegisterAttributeString('Schedules', '');
+    }
 
-            $this->RegisterAttributeString('Schedules', '');
-            //Scene Profile for Groups
-            if ($this->HasActiveParent()) {
-                $this->updateSchedules();
-            } else {
-                $ProfileName = 'NA.Schedules';
-                if (!IPS_VariableProfileExists($ProfileName)) {
-                    IPS_CreateVariableProfile($ProfileName, 1);
-                }
-            }
-            $this->RegisterVariableInteger('Schedules', $this->Translate('Schedules'), 'NA.Schedules', 0);
+    public function GetCompatibleParents(): string
+    {
+        return json_encode(['type' => 'connect', 'moduleIDs' => [self::SPLITTER_MODULE]]);
+    }
 
-            $ProfileName = 'NA.HomeMode';
-            if (!IPS_VariableProfileExists($ProfileName)) {
-                IPS_CreateVariableProfile($ProfileName, 1);
-            }
-            IPS_SetVariableProfileAssociation($ProfileName, 1, $this->Translate('schedule'), '', 0x000000);
-            IPS_SetVariableProfileAssociation($ProfileName, 2, $this->Translate('away'), '', 0x000000);
-            IPS_SetVariableProfileAssociation($ProfileName, 3, $this->Translate('hg'), '', 0x000000);
-            IPS_SetVariableProfileIcon($ProfileName, 'Radiator');
+    public function ApplyChanges(): void
+    {
+        //Never delete this line!
+        parent::ApplyChanges();
 
-            $this->RegisterVariableInteger('Mode', $this->Translate('Mode'), 'NA.HomeMode', 0);
-            $this->EnableAction('Schedules');
-            $this->EnableAction('Mode');
+        $this->registerSchedules();
+        $modes = [];
+        foreach (self::MODES as $mode => $value) {
+            $modes[] = $this->getOption($value, $this->Translate($mode));
         }
+        $this->RegisterVariableInteger('Mode', $this->Translate('Mode'), [
+            'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
+            'ICON'         => 'heat',
+            'OPTIONS'      => json_encode($modes)
+        ], 0);
 
-        public function Destroy()
-        {
-            //Never delete this line!
-            parent::Destroy();
-        }
+        $this->RegisterVariableInteger('ModeEnd', $this->Translate('End of Away and Frost Guard'), [
+            'PRESENTATION'    => VARIABLE_PRESENTATION_DATE_TIME,
+            'DATE'            => 1,
+            'MONTH_TEXT'      => false,
+            'DAY_OF_THE_WEEK' => false,
+            'TIME'            => 1
+        ], 0);
 
-        public function ApplyChanges()
-        {
-            //Never delete this line!
-            parent::ApplyChanges();
-            $this->SetReceiveDataFilter('.*homes.*');
-        }
+        $this->EnableAction('Schedules');
+        $this->EnableAction('Mode');
+        $this->EnableAction('ModeEnd');
 
-        public function RequestAction($Ident, $Value)
-        {
-            switch ($Ident) {
-                case 'Schedules':
-                    $schedules = json_decode($this->ReadAttributeString('Schedules'), true);
-                    $result = $this->postData('/setthermmode?home_id={homeid}&mode=schedule&schedule_id=' . $schedules[$Value]['id'], '{}');
-                    if (@$result->status == 'ok' || $result == 'ok') {
-                        $this->SetValue('Schedules', $Value);
-                        $this->SetValue('Mode', 1);
-                    } else {
-                        echo $result->error->message;
-                    }
-                break;
-                case 'Mode':
-                    switch ($Value) {
-                        case 1:
-                            echo $this->Translate('Please use the Schedules Variable to selcet a Schedule');
-                            exit;
-                        case 2:
-                            $result = $this->postData('/setthermmode?home_id={homeid}&mode=away');
-                            break;
-                        case 3:
-                            $result = $this->postData('/setthermmode?home_id={homeid}&mode=hg');
-                            break;
-                    }
-                    if (@$result->status == 'ok' || $result == 'ok') {
-                        $this->SetValue('Mode', $Value);
-                    } else {
-                        echo $result->error->message;
-                    }
-            }
-        }
+        $this->SetReceiveDataFilter('.*homes.*');
 
-        public function ReceiveData($JSONString)
-        {
-            $data = json_decode($JSONString)->Buffer->body->homes[0];
-
-            $ProfileName = 'NA.Schedules';
-            if (!IPS_VariableProfileExists($ProfileName)) {
-                IPS_CreateVariableProfile($ProfileName, 1);
-            } else {
-                IPS_DeleteVariableProfile($ProfileName);
-                IPS_CreateVariableProfile($ProfileName, 1);
-            }
-            $schedulesAttribute = [];
-            IPS_SetVariableProfileAssociation($ProfileName, -1, '-', '', 0x000000);
-            foreach ($data->schedules as $key => $schedule) {
-                IPS_SetVariableProfileAssociation($ProfileName, $key, $schedule->name, '', 0x000000);
-                $schedulesAttribute[$key]['name'] = $schedule->name;
-                $schedulesAttribute[$key]['id'] = $schedule->id;
-
-                if (property_exists($schedule, 'selected')) {
-                    if ($schedule->selected) {
-                        $this->SetValue('Schedules', $key);
-                    }
-                }
-            }
-            IPS_SetVariableProfileIcon($ProfileName, 'Database');
-            if (!empty($schedulesAttribute)) {
-                $this->WriteAttributeString('Schedules', json_encode($schedulesAttribute));
-            }
-        }
-
-        public function updateSchedules()
-        {
-            $Data = [];
-            $Data['DataID'] = '{2FD9D574-BB1D-EE43-6B7F-304C8940DBD9}';
-            $Data['Function'] = 'updateSchedules';
-
-            $Data = json_encode($Data);
-            $this->SendDataToParent($Data);
+        if (IPS_GetKernelRunlevel() === KR_READY && $this->HasActiveParent()) {
+            $this->RegisterOnceTimer('InitialUpdate', 'NA_updateSchedules($_IPS[\'TARGET\']);');
         }
     }
+
+    public function RequestAction(string $Ident, mixed $Value): void
+    {
+        switch ($Ident) {
+            case 'Schedules':
+                $schedules = $this->getSchedules();
+                if (!isset($schedules[$Value]['id'])) {
+                    echo $this->Translate('The schedule does not exist.');
+                    return;
+                }
+                $result = $this->postData('/switchhomeschedule', ['schedule_id' => $schedules[$Value]['id']]);
+                //Ein Zeitplan wirkt nur im Modus Zeitplan, sonst bliebe das Haus auf Abwesend oder Frostschutz
+                if (!isset($result['error']) && $this->GetValue('Mode') !== self::MODES['schedule']) {
+                    $result = $this->setMode('schedule', 0);
+                }
+                if (isset($result['error'])) {
+                    echo $this->getError($result);
+                    return;
+                }
+                $this->SetValue('Schedules', $Value);
+                break;
+            case 'Mode':
+                $mode = array_search($Value, self::MODES, true);
+                if ($mode === false) {
+                    echo $this->Translate('This mode can not be set');
+                    return;
+                }
+                $result = $this->setMode($mode, $this->GetValue('ModeEnd'));
+                if (isset($result['error'])) {
+                    echo $this->getError($result);
+                }
+                break;
+            case 'ModeEnd':
+                if ($Value !== 0 && $Value <= time()) {
+                    echo $this->Translate('The end must be in the future.');
+                    return;
+                }
+                $mode = array_search($this->GetValue('Mode'), self::MODES, true);
+                if (!in_array($mode, self::TIMED_MODES, true)) {
+                    //Im Zeitplan gibt es kein Ende, der Wert gilt für den nächsten Wechsel
+                    $this->SetValue('ModeEnd', $Value);
+                    return;
+                }
+                $result = $this->setMode($mode, $Value);
+                if (isset($result['error'])) {
+                    echo $this->getError($result);
+                }
+                break;
+            default:
+                throw new Exception('Invalid Ident');
+        }
+    }
+
+    public function ReceiveData(string $JSONString): string
+    {
+        $home = json_decode($JSONString, true)['Buffer']['body']['homes'][0] ?? null;
+        if (!is_array($home)) {
+            return '';
+        }
+
+        //Der Wert der Variable ist die Position in der Antwort von Netatmo. Andere Zeitpläne (zum Beispiel Kühlung) fallen weg.
+        $schedules = [];
+        $selected = null;
+        foreach ($home['schedules'] ?? [] as $index => $schedule) {
+            if (($schedule['type'] ?? 'therm') !== 'therm') {
+                continue;
+            }
+            $schedules[$index] = ['name' => strval($schedule['name'] ?? $index), 'id' => strval($schedule['id'] ?? '')];
+            if ($schedule['selected'] ?? false) {
+                $selected = $index;
+            }
+        }
+
+        if (count($schedules) > 0) {
+            $encoded = json_encode($schedules);
+            if ($encoded !== $this->ReadAttributeString('Schedules')) {
+                $this->WriteAttributeString('Schedules', $encoded);
+                $this->registerSchedules();
+            }
+        }
+        if ($selected !== null) {
+            $this->SetValue('Schedules', $selected);
+        }
+        $this->SendDebug('Mode', json_encode(array_filter($home, fn (string $Key): bool => str_starts_with($Key, 'therm_'), ARRAY_FILTER_USE_KEY)), 0);
+        if (isset(self::MODES[$home['therm_mode'] ?? ''])) {
+            $this->updateMode($home['therm_mode']);
+        }
+        return '';
+    }
+
+    public function updateSchedules(): void
+    {
+        if (!$this->HasActiveParent()) {
+            return;
+        }
+        $this->SendDataToParent(json_encode(['DataID' => self::PARENT_DATA_ID, 'Function' => 'updateSchedules']));
+    }
+
+    private function setMode(string $Mode, int $End): array
+    {
+        $params = ['mode' => $Mode];
+        if (!in_array($Mode, self::TIMED_MODES, true) || $End <= time()) {
+            $End = 0;
+        }
+        if ($End > 0) {
+            $params['endtime'] = $End;
+        }
+        $result = $this->postData('/setthermmode', $params);
+        if (!isset($result['error'])) {
+            $this->SetValue('Mode', self::MODES[$Mode]);
+            $this->SetValue('ModeEnd', $End);
+        }
+        return $result;
+    }
+
+    private function updateMode(string $Mode): void
+    {
+        //Das Ende gilt nur bis zur Rückkehr in den Zeitplan. Ein im Zeitplan vorgemerktes Ende bleibt erhalten.
+        if ($Mode === 'schedule' && $this->GetValue('Mode') !== self::MODES['schedule']) {
+            $this->SetValue('ModeEnd', 0);
+        }
+        $this->SetValue('Mode', self::MODES[$Mode]);
+    }
+
+    private function registerSchedules(): void
+    {
+        $options = [];
+        foreach ($this->getSchedules() as $index => $schedule) {
+            $options[] = $this->getOption($index, $schedule['name']);
+        }
+        $this->RegisterVariableInteger('Schedules', $this->Translate('Schedules'), [
+            'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
+            'ICON'         => 'calendar-days',
+            'OPTIONS'      => json_encode($options)
+        ], 0);
+    }
+
+    private function getSchedules(): array
+    {
+        $schedules = json_decode($this->ReadAttributeString('Schedules'), true);
+        return is_array($schedules) ? $schedules : [];
+    }
+
+    private function getOption(int $Value, string $Caption): array
+    {
+        return ['Value' => $Value, 'Caption' => $Caption, 'IconActive' => false, 'IconValue' => '', 'Color' => -1];
+    }
+}

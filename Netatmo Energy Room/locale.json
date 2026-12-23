@@ -1,7 +1,14 @@
 {
     "translations": {
         "de": {
+            "The parent instance is not active.": "Die übergeordnete Instanz ist nicht aktiv.",
+            "No valid response was received.": "Es wurde keine gültige Antwort empfangen.",
+            "Yes": "Ja",
+            "No": "Nein",
+            "Reachable": "Erreichbar",
             "Room ID": "Raum ID",
+            "Duration for Manual and Max (0 = Netatmo default)": "Dauer für Manuell und Max (0 = Standard von Netatmo)",
+            "minutes": "Minuten",
             "Measured Temperature": "Gemessene Temperatur",
             "Setpoint Temperature": "Soll Temperatur",
             "manual": "Manuell",
@@ -12,10 +19,14 @@
             "away": "außer Haus",
             "hg": "Frostschutz",
             "Mode": "Modus",
-            "Reachable": "Erreichbar",
-            "Anticipating": "Vorwegnehmen",
+            "Remaining Time Manual": "Restzeit manuell",
+            "Anticipating": "Vorausschauendes Heizen",
             "Open Windows": "Geöffnete Fenster",
-            "This mode can not be set": "Dieser Modus kann nicht eingestellt werden"
+            "Heating Power Request": "Heizanforderung",
+            "Please set a setpoint temperature first.": "Bitte zuerst eine Solltemperatur einstellen.",
+            "This mode can not be set": "Dieser Modus kann nicht eingestellt werden",
+            "Donations": "Spenden / Schenkung",
+            "This module is free for non-commercial use. Donations to support the author are accepted here:    ": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:    "
         }
     }
 }

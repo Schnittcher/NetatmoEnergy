@@ -1,30 +1,42 @@
 # Netatmo Energy Cloud
-Stellt die Verbindung über OAuth mit der Netatmo Energy Cloud her.
+Stellt die Verbindung zur Netatmo-Cloud her. Die Anmeldung läuft über OAuth, das Passwort des Netatmo-Kontos wird nicht gespeichert.
 
-### Inhaltsverzeichnis
+## Inhaltsverzeichnis
+- [Netatmo Energy Cloud](#netatmo-energy-cloud)
+  - [Inhaltsverzeichnis](#inhaltsverzeichnis)
+  - [1. Konfiguration](#1-konfiguration)
+  - [2. Variablen](#2-variablen)
+  - [3. Funktionen](#3-funktionen)
+  - [4. Spenden](#4-spenden)
+  - [5. Lizenz](#5-lizenz)
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-4. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-5. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+## 1. Konfiguration
 
-### 1. Funktionsumfang
+Keine Einstellungsmöglichkeiten vorhanden.
 
-* Stellt die Verbindung über OAuth mit der Netatmo Energy Cloud her.
+Mit der Schaltfläche "Registrieren" wird das Netatmo-Konto verbunden. "Verbindung testen" fragt die Cloud ab und zeigt das Ergebnis an.
 
-### 2. Vorraussetzungen
+Status | Bedeutung
+------------ | ----------------
+Noch nicht registriert | Es wurde noch kein Netatmo-Konto verbunden.
+Bei Netatmo registriert | Die Verbindung ist eingerichtet.
+Netatmo hat die Anmeldung abgelehnt | Die Anmeldung ist abgelaufen oder wurde widerrufen. Bitte erneut registrieren.
 
-- IP-Symcon ab Version 5.2
+## 2. Variablen
 
-### 3. Einrichten der Instanzen in IP-Symcon
+Keine Variablen vorhanden.
 
-Den Button "Registrieren" aufrufen, um eine Verbindung zum dem Netatmo Account herzustellen.
+## 3. Funktionen
 
-### 4. Statusvariablen und Profile
+`string NA_RequestStatus(integer $InstanzID);`
+Prüft die Verbindung zur Cloud und liefert das Ergebnis als Text.
 
-Keine Variablen und Profile vorhanden.
+## 4. Spenden
 
-### 7. PHP-Befehlsreferenz
+Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
 
-Keine Funktionen vorhanden.
+[![PayPal](https://img.shields.io/badge/PayPal-Spenden-00457C?logo=paypal&logoColor=white&style=for-the-badge)](https://www.paypal.com/donate?hosted_button_id=EK4JRP87XLSHW) [![Amazon Wunschzettel](https://img.shields.io/badge/Amazon-Wunschzettel-FF9900?logo=amazon&logoColor=white&style=for-the-badge)](https://www.amazon.de/hz/wishlist/ls/3JVWED9SZMDPK?ref_=wl_share)
+
+## 5. Lizenz
+
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)

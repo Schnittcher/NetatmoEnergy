@@ -1,68 +1,60 @@
 <?php
 
 declare(strict_types=1);
-trait CloudDataHelper
+
+/**
+ * Anfragen an die übergeordnete Instanz. Die Klasse legt mit der Konstante PARENT_DATA_ID fest, ob sie mit der Cloud
+ * oder mit dem Splitter spricht. Der Splitter ergänzt die home_id selbst.
+ */
+trait NetatmoDataHelper
 {
-    private function getData($endpoint, $homeid = '')
+    private function getData(string $Endpoint, array $Params = []): array
     {
-        return $this->checkResult(json_decode($this->SendDataToParent(json_encode([
-            'DataID'   => '{49AF9FD0-B49D-4E9B-BCDF-8FDBCC23E0B5}',
-            'HomeID'   => $homeid,
-            'Endpoint' => $endpoint,
-            'Payload'  => ''
-        ]))));
+        return $this->sendRequest('GET', $Endpoint, $Params);
     }
 
-    private function postData($endpoint, $homeid = '', $payload = '{}')
+    private function postData(string $Endpoint, array $Params = []): array
     {
-        return $this->checkResult(json_decode($this->SendDataToParent(json_encode([
-            'DataID'   => '{49AF9FD0-B49D-4E9B-BCDF-8FDBCC23E0B5}',
-            'HomeID'   => $homeid,
-            'Endpoint' => $endpoint,
-            'Payload'  => $payload
-        ]))));
+        return $this->sendRequest('POST', $Endpoint, $Params);
     }
 
-    private function checkResult($result)
+    /**
+     * Liefert die Antwort der API. Im Fehlerfall enthält sie immer error.message, so wie Netatmo Fehler meldet.
+     */
+    private function sendRequest(string $Method, string $Endpoint, array $Params): array
     {
-        if (isset($result->errors)) {
-            throw new Exception($result->errors->internalMessage);
+        if (!$this->HasActiveParent()) {
+            return ['error' => ['message' => $this->Translate('The parent instance is not active.')]];
         }
 
-        return $result;
-    }
-}
-
-trait SplitterDataHelper
-{
-    private function getData($endpoint)
-    {
-        $endpoint = str_replace('{homeid}', $this->ReadPropertyString('HomeID'), $endpoint);
-        $this->SendDebug('getData Endpoint', $endpoint, 0);
-        return $this->checkResult(json_decode($this->SendDataToParent(json_encode([
-            'DataID'   => '{2FD9D574-BB1D-EE43-6B7F-304C8940DBD9}',
-            'Endpoint' => $endpoint,
-            'Payload'  => ''
-        ]))));
-    }
-
-    private function postData($endpoint, $payload = '{}')
-    {
-        $this->SendDebug('postData Endppoint', $endpoint, 0);
-        $this->SendDebug('postData Payload', $payload, 0);
-        return $this->checkResult(json_decode($this->SendDataToParent(json_encode([
-            'DataID'   => '{2FD9D574-BB1D-EE43-6B7F-304C8940DBD9}',
-            'Endpoint' => $endpoint,
-            'Payload'  => $payload
-        ]))));
-    }
-
-    private function checkResult($result)
-    {
-        if (isset($result->errors)) {
-            throw new Exception($result->errors[0]->internalMessage);
+        $response = $this->SendDataToParent(json_encode([
+            'DataID'   => self::PARENT_DATA_ID,
+            'Method'   => $Method,
+            'Endpoint' => $Endpoint,
+            'Params'   => (object) $Params
+        ]));
+        $result = is_string($response) ? json_decode($response, true) : null;
+        if (!is_array($result)) {
+            $result = ['error' => ['message' => $this->Translate('No valid response was received.')]];
         }
-
+        if (isset($result['error'])) {
+            $this->SendDebug($Method . ' ' . $Endpoint, 'Error: ' . $this->getError($result), 0);
+        }
         return $result;
+    }
+
+    /**
+     * Bittet den Splitter um eine baldige Statusabfrage, damit neue Instanzen nicht auf den nächsten Abruf warten.
+     */
+    private function requestStatusUpdate(): void
+    {
+        if (IPS_GetKernelRunlevel() === KR_READY && $this->HasActiveParent()) {
+            $this->SendDataToParent(json_encode(['DataID' => self::PARENT_DATA_ID, 'Function' => 'updateStatus']));
+        }
+    }
+
+    private function getError(array $Result): string
+    {
+        return strval($Result['error']['message'] ?? '');
     }
 }

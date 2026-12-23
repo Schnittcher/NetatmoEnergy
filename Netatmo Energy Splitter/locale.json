@@ -1,8 +1,15 @@
 {
     "translations": {
         "de": {
+            "The parent instance is not active.": "Die übergeordnete Instanz ist nicht aktiv.",
+            "No valid response was received.": "Es wurde keine gültige Antwort empfangen.",
             "Home ID": "Home ID",
-            "Seconds": "Sekunden"
+            "Update Interval": "Abfrageabstand",
+            "seconds": "Sekunden",
+            "Active": "Aktiv",
+            "The Home ID is missing.": "Die Home ID fehlt.",
+            "Donations": "Spenden / Schenkung",
+            "This module is free for non-commercial use. Donations to support the author are accepted here:    ": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:    "
         }
     }
 }

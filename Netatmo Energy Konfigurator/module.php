@@ -1,177 +1,193 @@
 <?php
 
 declare(strict_types=1);
-include_once __DIR__ . '/../libs/data.php';
-class NetatmoEnergyKonfigurator extends IPSModule
-{
-    use SplitterDataHelper;
 
-    public function Create()
+require_once __DIR__ . '/../libs/data.php';
+
+class NetatmoEnergyKonfigurator extends IPSModuleStrict
+{
+    use NetatmoDataHelper;
+
+    private const PARENT_DATA_ID = '{2FD9D574-BB1D-EE43-6B7F-304C8940DBD9}';
+    private const CLOUD_MODULE = '{E09148EF-7EA2-AE8D-7244-5B0BB30F8534}';
+    private const SPLITTER_MODULE = '{19718E4A-B0D5-21ED-2106-B48BB368C14E}';
+    private const HOME_MODULE = '{C945480C-F0C3-3D03-A8F1-7651B5C747BF}';
+    private const ROOM_MODULE = '{FB29D1C4-26CF-4F36-9ED2-EDDEA87977DC}';
+    private const DEVICE_MODULE = '{77923143-C6A1-DD4E-BD0D-5BD7187729F3}';
+
+    //Heizungsgeräte laut Netatmo-Doku. Das Konto liefert auch Kameras, Rauchmelder und Wetterstationen, für die gibt es keine Werte.
+    private const ENERGY_TYPES = ['NAPlug', 'NATherm1', 'NRV', 'OTH', 'OTM', 'BNS', 'NTG', 'NTE', 'NTDC'];
+
+    //IDs der Zeilen im Baum, die Räume zählen ab ROW_FIRST_ROOM
+    private const ROW_ROOMS = 1;
+    private const ROW_UNSORTED = 2;
+    private const ROW_HOME = 3;
+    private const ROW_FIRST_ROOM = 10;
+
+    public function Create(): void
     {
         //Never delete this line!
         parent::Create();
-        $this->ConnectParent('{19718E4A-B0D5-21ED-2106-B48BB368C14E}');
+
         $this->RegisterPropertyString('HomeID', '');
     }
 
-    public function Destroy()
+    public function GetCompatibleParents(): string
     {
-        //Never delete this line!
-        parent::Destroy();
-    }
-
-    public function GetConfigurationForm()
-    {
-        $data = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
-
-        if ($this->ReadPropertyString('HomeID') == '') {
-            return json_encode($data);
-        }
-
-        if ($this->HasActiveParent()) {
-            $result = $this->getData('/homesdata?home_id={homeid}');
-
-            if (empty($result)) {
-                return json_encode($data);
-            }
-
-            $Values = [];
-            $ValuesAll = [];
-
-            $GUIDs['Home'] = '{C945480C-F0C3-3D03-A8F1-7651B5C747BF}';
-            $GUIDs['Room'] = '{FB29D1C4-26CF-4F36-9ED2-EDDEA87977DC}';
-            $GUIDs['Device'] = '{77923143-C6A1-DD4E-BD0D-5BD7187729F3}';
-            $location = 0;
-            $AddValueRooms[] = [
-                'id'                    => 9999,
-                'name'                  => 'Rooms',
-                'DisplayName'           => $this->Translate('Rooms'),
-                'DeviceID'              => '',
-                'hwtype'                => ''
-            ];
-            $AddValueRooms[] = [
-                'id'                    => 9000,
-                'name'                  => 'Unsorted',
-                'DisplayName'           => $this->Translate('Unsorted'),
-                'DeviceID'              => '',
-                'hwtype'                => ''
-            ];
-            $AddValueRooms[] = [
-                'id'                    => 9001,
-                'name'                  => 'Home',
-                'DisplayName'           => $this->Translate('Home'),
-                'DeviceID'              => '',
-                'hwtype'                => '',
-                'instanceID'            => $this->searchNAHome(),
-                'create'                => [
-                    [
-                        'moduleID'      => $GUIDs['Home'],
-                        'configuration' => [],
-                        'location'      => $location
-                    ],
-                    [
-                        'moduleID'      => '{19718E4A-B0D5-21ED-2106-B48BB368C14E}', // Splitter
-                        'configuration' => [
-                            'HomeID' => $result->body->homes[0]->id
-                        ]
-                    ]
+        return json_encode([
+            'type'    => 'connect',
+            'modules' => [
+                [
+                    'moduleID'      => self::SPLITTER_MODULE,
+                    'configuration' => ['HomeID' => $this->ReadPropertyString('HomeID')]
                 ]
-            ];
-            foreach ($result->body->homes[0]->rooms as $keyRoom => $room) {
-                $AddValueRooms[] = [
-                    'parent'                => 9999,
-                    'id'                    => $room->id,
-                    'name'                  => $room->name,
-                    'DisplayName'           => $room->name,
-                    'DeviceID'              => '',
-                    'hwtype'                => '',
-                    'instanceID'            => $this->searchNARoom($room->id),
-                    'create'                => [
-                        [
-                            'moduleID'      => $GUIDs['Room'],
-                            'configuration' => [
-                                'RoomID'    => $room->id
-                            ],
-                            'location' => $location
-                        ],
-                        [
-                            'moduleID'      => '{19718E4A-B0D5-21ED-2106-B48BB368C14E}', // Splitter
-                            'configuration' => [
-                                'HomeID' => $result->body->homes[0]->id
-                            ]
-                        ]
-                    ]
-                ];
-            }
-            foreach ($result->body->homes[0]->modules as $keyModule => $module) {
-                if (property_exists($module, 'room_id')) {
-                    $parentID = $module->room_id;
-                } else {
-                    $parentID = 9000;
-                }
-                $AddValueRooms[] = [
-                    'parent'                => $parentID,
-                    'id'                    => 0,
-                    'name'                  => $module->name,
-                    'DisplayName'           => $module->name,
-                    'DeviceID'              => $module->id,
-                    'hwtype'                => $module->type,
-                    'instanceID'            => $this->searchNADevice($module->id),
-                    'create'                => [
-                        [
-                            'moduleID'      => $GUIDs['Device'],
-                            'configuration' => [
-                                'ModuleID'    => $module->id
-                            ],
-                            'location' => $location
-                        ],
-                        [
-                            'moduleID'      => '{19718E4A-B0D5-21ED-2106-B48BB368C14E}', // Splitter
-                            'configuration' => [
-                                'HomeID' => $result->body->homes[0]->id
-                            ]
-                        ]
-                    ]
-                ];
-            }
-            $data['actions'][0]['values'] = $AddValueRooms;
-            return json_encode($data);
-        }
+            ]
+        ]);
     }
 
-    public function ApplyChanges()
+    public function ApplyChanges(): void
     {
         //Never delete this line!
         parent::ApplyChanges();
+
+        $this->SetStatus($this->ReadPropertyString('HomeID') === '' ? IS_INACTIVE : IS_ACTIVE);
     }
 
-    private function searchNARoom($roomID)
+    public function GetConfigurationForm(): string
     {
-        $ids = IPS_GetInstanceListByModuleID('{FB29D1C4-26CF-4F36-9ED2-EDDEA87977DC}');
-        foreach ($ids as $id) {
-            if (IPS_GetProperty($id, 'RoomID') == $roomID) {
-                return $id;
+        $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
+        if ($this->ReadPropertyString('HomeID') === '') {
+            $form['actions'][0]['caption'] = $this->Translate('The Home ID is missing. Please create the configurator with the Netatmo Energy Discovery.');
+            $form['actions'][0]['visible'] = true;
+            return json_encode($form);
+        }
+
+        $result = $this->getData('/homesdata');
+        $home = $result['body']['homes'][0] ?? null;
+        if ($home === null) {
+            $error = $this->getError($result);
+            $form['actions'][0]['caption'] = $error !== '' ? $error : $this->Translate('The home was not found.');
+            $form['actions'][0]['visible'] = true;
+            return json_encode($form);
+        }
+
+        $form['actions'][1]['values'] = $this->getValues($home);
+        return json_encode($form);
+    }
+
+    public function ReceiveData(string $JSONString): string
+    {
+        //Der Splitter verteilt den Status an alle Instanzen, der Konfigurator braucht ihn nicht
+        return '';
+    }
+
+    private function getValues(array $Home): array
+    {
+        $values = [
+            $this->getRow($this->Translate('Rooms')) + ['id' => self::ROW_ROOMS],
+            $this->getRow($this->Translate('Home')) + [
+                'id'         => self::ROW_HOME,
+                'instanceID' => $this->searchHome(),
+                'create'     => $this->getCreate(self::HOME_MODULE, [])
+            ]
+        ];
+
+        $modules = $this->getEnergyModules($Home['modules'] ?? []);
+        $heatedRooms = array_map(fn (array $Module): string => strval($Module['room_id'] ?? ''), $modules);
+
+        $rows = [];
+        foreach ($Home['rooms'] ?? [] as $index => $room) {
+            $roomID = strval($room['id']);
+            if (!in_array($roomID, $heatedRooms, true)) {
+                continue;
+            }
+            $rows[$roomID] = self::ROW_FIRST_ROOM + $index;
+            $values[] = $this->getRow(strval($room['name'] ?? $roomID)) + [
+                'parent'     => self::ROW_ROOMS,
+                'id'         => $rows[$roomID],
+                'instanceID' => $this->searchInstance(self::ROOM_MODULE, 'RoomID', $roomID),
+                'create'     => $this->getCreate(self::ROOM_MODULE, ['RoomID' => $roomID])
+            ];
+        }
+
+        //Der Eintrag für Geräte ohne Raum erscheint nur, wenn es solche Geräte gibt
+        foreach ($heatedRooms as $roomID) {
+            if (!isset($rows[$roomID])) {
+                $values[] = $this->getRow($this->Translate('Unsorted')) + ['id' => self::ROW_UNSORTED];
+                break;
+            }
+        }
+
+        foreach ($modules as $module) {
+            $moduleID = strval($module['id']);
+            $values[] = $this->getRow(strval($module['name'] ?? $moduleID), $moduleID, strval($module['type'] ?? '')) + [
+                'parent'     => $rows[strval($module['room_id'] ?? '')] ?? self::ROW_UNSORTED,
+                'instanceID' => $this->searchInstance(self::DEVICE_MODULE, 'ModuleID', $moduleID),
+                'create'     => $this->getCreate(self::DEVICE_MODULE, ['ModuleID' => $moduleID])
+            ];
+        }
+        return $values;
+    }
+
+    /**
+     * Heizungsgeräte und alles, was an einem Heizungs-Gateway hängt.
+     */
+    private function getEnergyModules(array $Modules): array
+    {
+        $types = array_column($Modules, 'type', 'id');
+        return array_values(array_filter($Modules, function (array $Module) use ($types): bool
+        {
+            return in_array($Module['type'] ?? '', self::ENERGY_TYPES, true)
+                || in_array($types[$Module['bridge'] ?? ''] ?? '', self::ENERGY_TYPES, true);
+        }));
+    }
+
+    private function getRow(string $Name, string $DeviceID = '', string $Type = ''): array
+    {
+        return [
+            'name'        => $Name,
+            'DisplayName' => $Name,
+            'DeviceID'    => $DeviceID,
+            'hwtype'      => $Type
+        ];
+    }
+
+    private function getCreate(string $ModuleID, array $Configuration): array
+    {
+        return [
+            [
+                'moduleID'      => $ModuleID,
+                'configuration' => (object) $Configuration
+            ],
+            [
+                'moduleID'      => self::SPLITTER_MODULE,
+                'configuration' => ['HomeID' => $this->ReadPropertyString('HomeID')]
+            ],
+            [
+                'moduleID'      => self::CLOUD_MODULE,
+                'configuration' => new stdClass()
+            ]
+        ];
+    }
+
+    private function searchInstance(string $ModuleID, string $Property, string $Value): int
+    {
+        foreach (IPS_GetInstanceListByModuleID($ModuleID) as $instanceID) {
+            if (IPS_GetProperty($instanceID, $Property) === $Value) {
+                return $instanceID;
             }
         }
         return 0;
     }
 
-    private function searchNADevice($moduleID)
+    private function searchHome(): int
     {
-        $ids = IPS_GetInstanceListByModuleID('{77923143-C6A1-DD4E-BD0D-5BD7187729F3}');
-        foreach ($ids as $id) {
-            if (IPS_GetProperty($id, 'ModuleID') == $moduleID) {
-                return $id;
+        //Die Home-Instanz hat keine eigene Home ID, sie gehört zum Haus ihres Splitters
+        foreach (IPS_GetInstanceListByModuleID(self::HOME_MODULE) as $instanceID) {
+            $splitterID = IPS_GetInstance($instanceID)['ConnectionID'];
+            if ($splitterID > 0 && IPS_GetProperty($splitterID, 'HomeID') === $this->ReadPropertyString('HomeID')) {
+                return $instanceID;
             }
-        }
-        return 0;
-    }
-
-    private function searchNAHome()
-    {
-        $ids = IPS_GetInstanceListByModuleID('{C945480C-F0C3-3D03-A8F1-7651B5C747BF}');
-        if (array_key_exists(0, $ids)) {
-            return $ids[0];
         }
         return 0;
     }

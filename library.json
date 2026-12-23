@@ -4,9 +4,9 @@
     "name": "Netatmo Energy",
     "url": "https://deinsmarthome.info",
     "compatibility": {
-        "version": "5.2"
+        "version": "9.0"
     },
-    "version": "1.0.1",
+    "version": "2.0",
     "build": 0,
     "date": 0
 }

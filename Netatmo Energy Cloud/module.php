@@ -1,247 +1,230 @@
 <?php
 
 declare(strict_types=1);
-class NetatmoEnergyCloud extends IPSModule
-{
-    private $oauthIdentifer = 'netatmo';
-    private $apiURL = 'https://api.netatmo.net/api';
 
-    public function Create()
+class NetatmoEnergyCloud extends IPSModuleStrict
+{
+    private const OAUTH_IDENTIFIER = 'netatmo';
+    private const OAUTH_URL = 'https://oauth.ipmagic.de';
+    private const API_URL = 'https://api.netatmo.com/api';
+
+    private const STATUS_AUTHORIZATION_EXPIRED = 201;
+
+    //Fehlercodes der API: Access Token ungültig (2) oder abgelaufen (3)
+    private const TOKEN_ERRORS = [2, 3];
+
+    public function Create(): void
     {
         //Never delete this line!
         parent::Create();
 
         $this->RegisterAttributeString('Token', '');
+        $this->RegisterOAuth(self::OAUTH_IDENTIFIER);
     }
 
-    public function Destroy()
-    {
-        //Never delete this line!
-        parent::Destroy();
-    }
-
-    public function ApplyChanges()
+    public function ApplyChanges(): void
     {
         //Never delete this line!
         parent::ApplyChanges();
 
-        $this->RegisterOAuth($this->oauthIdentifer);
-
-        $this->checkToken();
+        $this->SetStatus($this->ReadAttributeString('Token') === '' ? IS_INACTIVE : IS_ACTIVE);
     }
 
-    public function ForwardData($JSONString)
+    public function ForwardData(string $JSONString): string
     {
-        $data = json_decode($JSONString);
-
-        $this->SendDebug('1', print_r($data, true), 0);
-
-        if (strlen($data->Payload) > 0) {
-            $this->SendDebug('ForwardData', $data->Endpoint . ', Payload: ' . $data->Payload, 0);
-            return $this->PostData($this->apiURL . $data->Endpoint, $data->Payload == '{}' ? '' : $data->Payload);
-        } else {
-            $this->SendDebug('ForwardData', $data->Endpoint, 0);
-            return $this->GetData($this->apiURL . $data->Endpoint);
-        }
+        $data = json_decode($JSONString, true);
+        return json_encode($this->callAPI(
+            strval($data['Method'] ?? 'GET'),
+            strval($data['Endpoint'] ?? ''),
+            $data['Params'] ?? []
+        ));
     }
 
     /**
      * This function will be called by the register button on the property page!
      */
-    public function Register()
+    public function Register(): string
     {
-
-            //Return everything which will open the browser
-        return 'https://oauth.ipmagic.de/authorize/' . $this->oauthIdentifer . '?username=' . urlencode(IPS_GetLicensee());
+        return self::OAUTH_URL . '/authorize/' . self::OAUTH_IDENTIFIER . '?username=' . urlencode(IPS_GetLicensee());
     }
 
-    public function RequestStatus()
+    /**
+     * Prüft die Verbindung zur Cloud und liefert das Ergebnis als Text.
+     */
+    public function RequestStatus(): string
     {
-        echo $this->FetchData('https://oauth.ipmagic.de/forward');
+        $result = $this->callAPI('GET', '/homesdata', []);
+        if (isset($result['error'])) {
+            return $this->Translate('Connection failed:') . ' ' . $result['error']['message'];
+        }
+        return sprintf($this->Translate('Connection successful, %d home(s) found.'), count($result['body']['homes'] ?? []));
     }
 
     /**
      * This function will be called by the OAuth control. Visibility should be protected!
      */
-    protected function ProcessOAuthData()
+    protected function ProcessOAuthData(): void
     {
-
-            //Lets assume requests via GET are for code exchange. This might not fit your needs!
-        if ($_SERVER['REQUEST_METHOD'] == 'GET') {
-            if (!isset($_GET['code'])) {
-                die('Authorization Code expected');
-            }
-
-            $token = $this->FetchRefreshToken($_GET['code']);
-
-            $this->SendDebug('ProcessOAuthData', "OK! Let's save the Refresh Token permanently", 0);
-            $this->WriteAttributeString('Token', $token);
-            $this->checkToken();
-        } else {
-
-                //Just print raw post data!
-            echo file_get_contents('php://input');
-        }
-    }
-
-    private function RegisterOAuth($WebOAuth)
-    {
-        $ids = IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}');
-        if (count($ids) > 0) {
-            $clientIDs = json_decode(IPS_GetProperty($ids[0], 'ClientIDs'), true);
-            $found = false;
-            foreach ($clientIDs as $index => $clientID) {
-                if ($clientID['ClientID'] == $WebOAuth) {
-                    if ($clientID['TargetID'] == $this->InstanceID) {
-                        return;
-                    }
-                    $clientIDs[$index]['TargetID'] = $this->InstanceID;
-                    $found = true;
-                }
-            }
-            if (!$found) {
-                $clientIDs[] = ['ClientID' => $WebOAuth, 'TargetID' => $this->InstanceID];
-            }
-            IPS_SetProperty($ids[0], 'ClientIDs', json_encode($clientIDs));
-            IPS_ApplyChanges($ids[0]);
-        }
-    }
-
-    private function FetchRefreshToken($code)
-    {
-        $this->SendDebug('FetchRefreshToken', 'Use Authentication Code to get our precious Refresh Token!', 0);
-
-        //Exchange our Authentication Code for a permanent Refresh Token and a temporary Access Token
-        $options = [
-            'http' => [
-                'header'  => "Content-Type: application/x-www-form-urlencoded\r\n",
-                'method'  => 'POST',
-                'content' => http_build_query(['code' => $code])
-            ]
-        ];
-        $context = stream_context_create($options);
-        $result = file_get_contents('https://oauth.ipmagic.de/access_token/' . $this->oauthIdentifer, false, $context);
-
-        $data = json_decode($result);
-
-        if (!isset($data->token_type) || $data->token_type != 'Bearer') {
-            //die('Bearer Token expected');
+        if (!isset($_GET['code'])) {
+            echo $this->Translate('The authorization was not granted.');
+            return;
         }
 
-        //Save temporary access token
-        $this->FetchAccessToken($data->access_token, time() + $data->expires_in);
-
-        //Return RefreshToken
-        return $data->refresh_token;
+        $error = $this->requestToken(['code' => strval($_GET['code'])]);
+        if ($error !== '') {
+            echo $this->Translate('The registration failed:') . ' ' . htmlspecialchars($error);
+            return;
+        }
+        echo $this->Translate('The registration was successful. You can close this window.');
     }
 
-    private function FetchAccessToken($Token = '', $Expires = 0)
+    private function callAPI(string $Method, string $Endpoint, array $Params): array
     {
-
-            //Exchange our Refresh Token for a temporary Access Token
-        if ($Token == '' && $Expires == 0) {
-
-                //Check if we already have a valid Token in cache
-            $data = $this->GetBuffer('AccessToken');
-            if ($data != '') {
-                $data = json_decode($data);
-                if (time() < $data->Expires) {
-                    $this->SendDebug('FetchAccessToken', 'OK! Access Token is valid until ' . date('d.m.y H:i:s', $data->Expires), 0);
-                    return $data->Token;
-                }
-            }
-
-            $this->SendDebug('FetchAccessToken', 'Use Refresh Token to get new Access Token!', 0);
-
-            //If we slipped here we need to fetch the access token
-            $options = [
-                'http' => [
-                    'header'  => "Content-Type: application/x-www-form-urlencoded\r\n",
-                    'method'  => 'POST',
-                    'content' => http_build_query(['refresh_token' => $this->ReadAttributeString('Token')])
-                ]
-            ];
-            $context = stream_context_create($options);
-            $result = file_get_contents('https://oauth.ipmagic.de/access_token/' . $this->oauthIdentifer, false, $context);
-
-            $data = json_decode($result);
-
-            if (!isset($data->token_type) || $data->token_type != 'Bearer') {
-                //die('Bearer Token expected');
-            }
-
-            //Update parameters to properly cache it in the next step
-            $Token = $data->access_token;
-            $Expires = time() + $data->expires_in;
-
-            //Update Refresh Token if we received one! (This is optional)
-            if (isset($data->refresh_token)) {
-                $this->SendDebug('FetchAccessToken', "NEW! Let's save the updated Refresh Token permanently", 0);
-
-                $this->WriteAttributeString('Token', $data->refresh_token);
-            }
+        $url = self::API_URL . $Endpoint;
+        if (count($Params) > 0) {
+            $url .= '?' . http_build_query($Params);
         }
 
-        $this->SendDebug('FetchAccessToken', 'CACHE! New Access Token is valid until ' . date('d.m.y H:i:s', $Expires), 0);
+        $result = [];
+        //Lehnt Netatmo den Access Token vor seinem Ablauf ab, wird einmal ein neuer geholt
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $error = '';
+            $token = $this->getAccessToken($error);
+            if ($token === '') {
+                return $this->buildError($error);
+            }
 
-        //Save current Token
-        $this->SetBuffer('AccessToken', json_encode(['Token' => $Token, 'Expires' => $Expires]));
+            $response = $this->sendHTTP($Method, $url, '', ['Authorization: Bearer ' . $token, 'Accept: application/json']);
+            $this->SendDebug($Method . ' ' . $Endpoint, 'HTTP ' . $response['code'] . ': ' . substr($response['body'], 0, 2000), 0);
 
-        //Return current Token
-        return $Token;
-    }
+            $result = $this->evaluateResponse($response);
+            if (!in_array($result['error']['code'] ?? 0, self::TOKEN_ERRORS, true)) {
+                break;
+            }
+            //Nur den abgelehnten Token verwerfen, ein paralleler Aufruf kann schon einen neuen geholt haben
+            $this->discardAccessToken($token);
+        }
 
-    private function FetchData($url)
-    {
-        $opts = [
-            'http'=> [
-                'method'  => 'POST',
-                'header'  => 'Authorization: Bearer ' . $this->FetchAccessToken() . "\r\n" . 'Content-Type: application/json' . "\r\n",
-                'content' => '{"JSON-KEY":"THIS WILL BE LOOPED BACK AS RESPONSE!"}'
-            ]
-        ];
-        $context = stream_context_create($opts);
-
-        return file_get_contents($url, false, $context);
-    }
-
-    private function GetData($url)
-    {
-        $opts = [
-            'http'=> [
-                'method'        => 'GET',
-                'header'        => 'Authorization: Bearer ' . $this->FetchAccessToken() . "\r\n" . 'Ocp-Apim-Subscription-Key: 3770d021505641cfba58f23b7daec00d' . "\r\n" . 'Content-Type: application/json' . "\r\n",
-                'ignore_errors' => true
-            ]
-        ];
-        $context = stream_context_create($opts);
-        
-        $result = file_get_contents($url, false, $context);
-        $this->SendDebug('GetData :: Result',$result,0);
+        if (isset($result['error'])) {
+            $this->LogMessage($Endpoint . ': ' . $result['error']['message'], KL_WARNING);
+        }
         return $result;
     }
 
-    private function PostData($url, $content)
+    private function evaluateResponse(array $Response): array
     {
-        $opts = [
-            'http'=> [
-                'method'        => 'POST',
-                'header'        => 'Authorization: Bearer ' . $this->FetchAccessToken() . "\r\n" . 'Ocp-Apim-Subscription-Key: 3770d021505641cfba58f23b7daec00d' . "\r\n" . 'Content-Type: application/json' . "\r\n",
-                'content'       => $content,
-                'ignore_errors' => true
-            ]
-        ];
-
-        $context = stream_context_create($opts);
-        return file_get_contents($url, false, $context);
+        if ($Response['error'] !== '') {
+            return $this->buildError($this->Translate('The Netatmo cloud is not reachable:') . ' ' . $Response['error']);
+        }
+        $result = json_decode($Response['body'], true);
+        if (is_array($result) && isset($result['error'])) {
+            $message = is_array($result['error']) ? strval($result['error']['message'] ?? '') : strval($result['error']);
+            $code = is_array($result['error']) ? intval($result['error']['code'] ?? 0) : 0;
+            return $this->buildError($message !== '' ? $message : 'HTTP ' . $Response['code'], $code);
+        }
+        if ($Response['code'] !== 200 || !is_array($result)) {
+            return $this->buildError('HTTP ' . $Response['code']);
+        }
+        return $result;
     }
 
-    private function checkToken()
+    private function buildError(string $Message, int $Code = 0): array
     {
-        if ($this->ReadAttributestring('Token') == '') {
-            $this->SetStatus(IS_INACTIVE);
-        } else {
+        return ['error' => ['code' => $Code, 'message' => $Message]];
+    }
+
+    private function getAccessToken(string &$Error): string
+    {
+        //Netatmo macht den alten Refresh Token beim Erneuern sofort ungültig: nie zweimal gleichzeitig erneuern
+        $lock = 'NetatmoEnergyCloud' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 40000)) {
+            $Error = $this->Translate('The access token could not be renewed.');
+            return '';
+        }
+        try {
+            $cached = json_decode($this->GetBuffer('AccessToken'), true);
+            if (is_array($cached) && time() < $cached['Expires']) {
+                return $cached['Token'];
+            }
+
+            $refreshToken = $this->ReadAttributeString('Token');
+            if ($refreshToken === '') {
+                $Error = $this->Translate('Please register with Netatmo first.');
+                return '';
+            }
+            $Error = $this->requestToken(['refresh_token' => $refreshToken]);
+            if ($Error !== '') {
+                return '';
+            }
+            return json_decode($this->GetBuffer('AccessToken'), true)['Token'];
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    private function discardAccessToken(string $Token): void
+    {
+        $cached = json_decode($this->GetBuffer('AccessToken'), true);
+        if (is_array($cached) && $cached['Token'] === $Token) {
+            $this->SetBuffer('AccessToken', '');
+        }
+    }
+
+    /**
+     * Holt Access und Refresh Token über den OAuth-Dienst von Symcon. Liefert den Fehlertext oder einen leeren Text.
+     */
+    private function requestToken(array $Fields): string
+    {
+        $response = $this->sendHTTP(
+            'POST',
+            self::OAUTH_URL . '/access_token/' . self::OAUTH_IDENTIFIER,
+            http_build_query($Fields),
+            ['Content-Type: application/x-www-form-urlencoded']
+        );
+        $data = json_decode($response['body'], true);
+
+        if ($response['error'] !== '' || !is_array($data) || !isset($data['access_token'], $data['expires_in'])) {
+            $this->SendDebug('Token', 'HTTP ' . $response['code'] . ' ' . $response['error'], 0);
+            //Nur eine eindeutige Ablehnung ändert den Status. Eine Störung soll die Abfrage nicht dauerhaft anhalten.
+            if (in_array($response['code'], [400, 401], true) || ($data['error'] ?? '') === 'invalid_grant') {
+                $this->SetStatus(self::STATUS_AUTHORIZATION_EXPIRED);
+                return $this->Translate('Netatmo rejected the authorization. Please register again.');
+            }
+            return $this->Translate('The access token could not be renewed.');
+        }
+
+        if (isset($data['refresh_token'])) {
+            $this->WriteAttributeString('Token', $data['refresh_token']);
+        }
+        $this->SetBuffer('AccessToken', json_encode([
+            'Token'   => $data['access_token'],
+            'Expires' => time() + intval($data['expires_in']) - 60
+        ]));
+        $this->SendDebug('Token', 'New access token, valid for ' . intval($data['expires_in']) . ' seconds', 0);
+        if ($this->GetStatus() !== IS_ACTIVE) {
             $this->SetStatus(IS_ACTIVE);
         }
+        return '';
+    }
+
+    private function sendHTTP(string $Method, string $URL, string $Content, array $Header): array
+    {
+        $ch = curl_init($URL);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_HTTPHEADER     => $Header
+        ]);
+        if ($Method === 'POST') {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $Content);
+        }
+        $body = curl_exec($ch);
+        return [
+            'code'  => intval(curl_getinfo($ch, CURLINFO_HTTP_CODE)),
+            'body'  => is_string($body) ? $body : '',
+            'error' => curl_error($ch)
+        ];
     }
 }

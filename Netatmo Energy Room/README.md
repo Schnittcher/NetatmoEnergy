@@ -1,70 +1,46 @@
 # Netatmo Energy Room
-mit diesem Modul lassen sich die Räume aus dem Netatmo Energy Account in IP-Symcon darstellen.
+Zeigt die Werte eines Raums und stellt dessen Temperatur und Modus ein. Die Instanz wird über den Konfigurator angelegt.
 
-### Inhaltsverzeichnis
+## Inhaltsverzeichnis
+- [Netatmo Energy Room](#netatmo-energy-room)
+  - [Inhaltsverzeichnis](#inhaltsverzeichnis)
+  - [1. Konfiguration](#1-konfiguration)
+  - [2. Variablen](#2-variablen)
+  - [3. Funktionen](#3-funktionen)
+  - [4. Spenden](#4-spenden)
+  - [5. Lizenz](#5-lizenz)
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+## 1. Konfiguration
 
-### 1. Funktionsumfang
+Feld | Beschreibung
+------------ | ----------------
+Raum ID | Die ID des Raums, wird vom Konfigurator gefüllt.
+Dauer für Manuell und Max | So viele Minuten gilt eine manuell eingestellte Temperatur oder der Modus Max, zum Beispiel 120. Danach folgt der Raum wieder dem Zuhause. Bei 0 gilt die Standarddauer aus dem Netatmo-Konto. Die Dauer wirkt nur beim Schalten über Symcon und erst ab der nächsten Änderung.
 
-* Über dieses Modul lässt sich das Heizverhalten der einzelnen Räume einstellen.
+## 2. Variablen
 
-### 2. Vorraussetzungen
+Variable | Ident | Typ | Beschreibung
+------------ | ------------ | ------------ | ----------------
+Gemessene Temperatur | `measured_temperature` | Kommazahl (°C) | Gemessene Temperatur im Raum
+Soll Temperatur | `setpoint_temperature` | Kommazahl (°C) | Solltemperatur, steuerbar. Eine Änderung schaltet den Raum in den Modus Manuell.
+Modus | `setpoint_mode` | Ganzzahl | 1 = Manuell, 2 = Zuhause (folgt dem Modus des Zuhauses), 3 = Max, 4 = Aus, 5 = Zeitplan, 6 = außer Haus, 7 = Frostschutz. Einstellbar sind nur 1 bis 3, die übrigen meldet Netatmo.
+Restzeit manuell | `remaining_time` | Ganzzahl (min) | So lange gelten Manuell oder Max noch, danach folgt der Raum wieder dem Zuhause. Wird bei jeder Statusabfrage aktualisiert. 0 in allen anderen Modi oder wenn Netatmo keine Endzeit meldet.
+Erreichbar | `reachable` | Ja/Nein | Mindestens ein Gerät im Raum ist erreichbar. "Nein" auch, wenn Netatmo den Raum nicht mehr meldet.
+Vorausschauendes Heizen | `anticipating` | Ja/Nein | Es wird bereits geheizt, damit die nächste Solltemperatur rechtzeitig erreicht ist
+Geöffnete Fenster | `open_windows` | Ja/Nein | Ein offenes Fenster wurde erkannt
+Heizanforderung | `heating_power_request` | Ganzzahl (%) | Angeforderte Heizleistung. Entsteht nur bei Räumen, die den Wert melden.
 
-- IP-Symcon ab Version 5.2
+## 3. Funktionen
 
-### 4. Einrichten der Instanzen in IP-Symcon
+`RequestAction($VariablenID, $Wert);`
+Stellt die Temperatur oder den Modus ein, zum Beispiel `RequestAction(12345, 20.5);`.
 
-Über den Konfigurator kann diese Instanz angelegt werden.
+## 4. Spenden
 
-__Konfigurationsseite__:
+Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
 
-Name     | Beschreibung
--------- | ------------------
-Module ID| Die ID des Gerätes, wird beim Anlegen über den Konfigurator gefüllt.
+[![PayPal](https://img.shields.io/badge/PayPal-Spenden-00457C?logo=paypal&logoColor=white&style=for-the-badge)](https://www.paypal.com/donate?hosted_button_id=EK4JRP87XLSHW) [![Amazon Wunschzettel](https://img.shields.io/badge/Amazon-Wunschzettel-FF9900?logo=amazon&logoColor=white&style=for-the-badge)](https://www.amazon.de/hz/wishlist/ls/3JVWED9SZMDPK?ref_=wl_share)
 
-### 5. Statusvariablen und Profile
+## 5. Lizenz
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
-
-#### Statusvariablen
-
-Name   | Typ     | Beschreibung
------- | ------- | ------------
-Erreichbar|Boolean| Diese Variable zeigt an, ob das Gerät erreichbar ist.
-Gemessene Temperatur|Float| Diese Variable zeigt die gemessene Temperatur an.
-Geöffnete Fenster|Boolean| Diese Variable zeigt an, ob es geöffnete Fenster in dem Raum gibt.
-Modus|Integer| Diese Variable zeigt den eingestellten Modus an und kann den diesen verändern.
-Soll Temperatur|Float| Über diese Variable kann die Soll Temperatur eingestellt werden.
-Vorwegnehmen|Boolean| ???
-
-#### Profile
-
-Name   | Typ
------- | -------
-NA.SetPointMode| Integer
-
-### 6. WebFront
-
-Über das Webfront kann die Soll Temperatur eingestellt werden und der Modus verändert werden.
-
-### 7. PHP-Befehlsreferenz
-
-`RequestAction($VariablenID, $Value);`
-
-Aktiviert einen Modus oder verändert die Temperatur, Value ist in diesem Fall der Wert aus dem Profil oder die Temperatur.
-
-Beispiel Modus:
-
-`RequestAction(12345, 1);`
-
-`RequestAction(12345, 2);`
-
-Beispiel Temperatur:
-
-`RequestAction(56789, 20);`
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
